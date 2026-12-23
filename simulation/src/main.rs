@@ -27,12 +27,12 @@ mod tests {
 
     #[test]
     fn radius_test() {
-        let mut rad_planet: Planet = Planet { x: 3.0, y: 4.0 };
+        let rad_planet: Planet = Planet { x: 3.0, y: 4.0 };
         assert!((rad_planet.radius() - 5.0).abs() < 1e-10);
     }
     #[test]
     fn radius_ownership_test() {
-        let mut rad_planet: Planet = Planet { x: 3.0, y: 4.0 };
+        let rad_planet: Planet = Planet { x: 3.0, y: 4.0 };
         rad_planet.radius();
         rad_planet.radius(); // should not throw an error
     }
