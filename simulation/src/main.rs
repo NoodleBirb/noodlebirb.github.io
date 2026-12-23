@@ -21,7 +21,6 @@ fn main() {
     println!("The new radius of foo_planet is {}", foo_planet.radius());
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
