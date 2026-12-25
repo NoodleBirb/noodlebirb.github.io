@@ -27,12 +27,15 @@ impl Planet {
             Vector2D { x: x_vel, y: y_vel },
         )
     }
-    fn radius(&self) -> f64{
+    fn radius(&self) -> f64 {
         self.position.magnitude()
     }
     fn displace(&mut self, x_change: f64, y_change: f64) {
         self.position.x += x_change;
         self.position.y += y_change;
+    }
+    fn advance(&mut self, dt: f64) {
+        self.displace(self.velocity.x * dt, self.velocity.y * dt);
     }
 }
 
@@ -106,5 +109,57 @@ mod tests {
         dis_planet.displace(1.0, 1.0);
         assert!((dis_planet.position.x - 4.0).abs() < 1e-10);
         assert!((dis_planet.position.y - 5.0).abs() < 1e-10);
+    }
+    #[test]
+    fn advance_test_whole() {
+        let mut adv_planet: Planet = Planet {
+            position: Vector2D::new(3.0, 4.0),
+            velocity: Vector2D::new(1.0, 1.0),
+        };
+
+        adv_planet.advance(1.0);
+        assert!(
+            (adv_planet.position.x - 4.0).abs() < 1e-10,
+            "Got {}{}",
+            (adv_planet.position.x - 4.0).abs(),
+            " instead of 0.0"
+        );
+        assert!((adv_planet.position.y - 5.0).abs() < 1e-10);
+    }
+    #[test]
+    fn advance_test_decimal() {
+        let mut adv_planet: Planet = Planet {
+            position: Vector2D::new(3.0, 4.0),
+            velocity: Vector2D::new(-1.0, 2.0),
+        };
+
+        adv_planet.advance(0.5);
+        assert!((adv_planet.position.x - 2.5).abs() < 1e-10);
+        assert!((adv_planet.position.y - 5.0).abs() < 1e-10);
+    }
+    #[test]
+    fn advance_test_negative() {
+        let mut adv_planet: Planet = Planet {
+            position: Vector2D::new(3.0, 4.0),
+            velocity: Vector2D::new(-1.0, -2.0),
+        };
+
+        adv_planet.advance(1.0);
+        assert!((adv_planet.position.x - 2.0).abs() < 1e-10);
+        assert!((adv_planet.position.y - 2.0).abs() < 1e-10);
+    }
+    #[test]
+    fn advance_test_zero() {
+        let mut adv_planet: Planet = Planet {
+            position: Vector2D::new(3.0, 4.0),
+            velocity: Vector2D::new(0.0, 0.0),
+        };
+
+        adv_planet.advance(1.0);
+        assert!((adv_planet.position.x - 3.0).abs() < 1e-10);
+        assert!((adv_planet.position.y - 4.0).abs() < 1e-10);
+        adv_planet.advance(0.0);
+        assert!((adv_planet.position.x - 3.0).abs() < 1e-10);
+        assert!((adv_planet.position.y - 4.0).abs() < 1e-10);
     }
 }
