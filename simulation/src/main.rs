@@ -1,3 +1,6 @@
+// Constants
+const GRAVITATIONAL_CONSTANT: f64 = 1.0;
+
 #[derive(Clone, Copy)]
 struct Vector2D {
     x: f64,
@@ -17,6 +20,12 @@ impl Vector2D {
     fn add(&self, v: &Vector2D) -> Self {
         Self::new(self.x + v.x, self.y + v.y)
     }
+}
+
+#[derive(Debug)]
+enum ValueErrors {
+    DivideByZero,
+    NonFiniteValue,
 }
 
 struct Planet {
@@ -59,6 +68,21 @@ impl Planet {
     fn advance(&mut self, dt: f64) {
         self.accelerate(dt);
         self.displace(dt);
+    }
+    fn get_force_scalar(&self) -> Result<f64, ValueErrors> {
+        let radius = self.radius();
+        if radius < 1e-10 {
+            return Err(ValueErrors::DivideByZero);
+        }
+        if !radius.is_finite() {
+            return Err(ValueErrors::NonFiniteValue);
+        }
+        Ok(-GRAVITATIONAL_CONSTANT / radius.powi(3))
+    }
+    fn update_gravitational_acceleration(&mut self) -> Result<(), ValueErrors> {
+        let force_scalar = self.get_force_scalar()?;
+        self.acceleration = self.position.scale(force_scalar);
+        Ok(())
     }
 }
 
@@ -233,5 +257,59 @@ mod tests {
         assert!((adv_planet.velocity.y - -2.0).abs() < 1e-10);
         assert!((adv_planet.acceleration.x - 0.0).abs() < 1e-10);
         assert!((adv_planet.acceleration.y - -2.0).abs() < 1e-10);
+    }
+    #[test]
+    fn axis_aligned_gravity_test() {
+        let mut adv_planet: Planet = Planet {
+            position: Vector2D::new(2.0, 0.0),
+            velocity: Vector2D::new(0.0, 0.0),
+            acceleration: Vector2D::new(0.0, 0.0),
+        };
+
+        assert!(adv_planet.update_gravitational_acceleration().is_ok());
+        assert!((adv_planet.acceleration.x - -0.25).abs() < 1e-10);
+        assert!((adv_planet.acceleration.y - 0.0).abs() < 1e-10);
+    }
+    #[test]
+    fn diagonal_gravity_test() {
+        let mut adv_planet: Planet = Planet {
+            position: Vector2D::new(3.0, 4.0),
+            velocity: Vector2D::new(0.0, 0.0),
+            acceleration: Vector2D::new(0.0, 0.0),
+        };
+
+        assert!(adv_planet.update_gravitational_acceleration().is_ok());
+        assert!((adv_planet.acceleration.x - -0.024).abs() < 1e-10);
+        assert!((adv_planet.acceleration.y - -0.032).abs() < 1e-10);
+    }
+    #[test]
+    fn origin_gravity_test() {
+        let mut adv_planet: Planet = Planet {
+            position: Vector2D::new(0.0, 0.0),
+            velocity: Vector2D::new(0.0, 0.0),
+            acceleration: Vector2D::new(5.0, 7.0),
+        };
+
+        assert!(matches!(
+            adv_planet.update_gravitational_acceleration(),
+            Err(ValueErrors::DivideByZero)
+        ));
+        assert!((adv_planet.acceleration.x - 5.0).abs() < 1e-10);
+        assert!((adv_planet.acceleration.y - 7.0).abs() < 1e-10);
+    }
+    #[test]
+    fn non_finite_gravity_test() {
+        let mut adv_planet: Planet = Planet {
+            position: Vector2D::new(f64::NAN, 0.0),
+            velocity: Vector2D::new(0.0, 0.0),
+            acceleration: Vector2D::new(5.0, 7.0),
+        };
+
+        assert!(matches!(
+            adv_planet.update_gravitational_acceleration(),
+            Err(ValueErrors::NonFiniteValue)
+        ));
+        assert!((adv_planet.acceleration.x - 5.0).abs() < 1e-10);
+        assert!((adv_planet.acceleration.y - 7.0).abs() < 1e-10);
     }
 }
