@@ -196,7 +196,8 @@ fn update_then_advance_test() {
 }
 #[test]
 fn gravity_fail_perservation_test() {
-    let mut adv_planet: Planet = Planet::new(Vector2D::new(0.0, -1.0), Vector2D::new(0.0, 0.0)).unwrap();
+    let mut adv_planet: Planet =
+        Planet::new(Vector2D::new(0.0, -1.0), Vector2D::new(0.0, 0.0)).unwrap();
 
     assert!(matches!(
         adv_planet.advance_then_update(1.0),
