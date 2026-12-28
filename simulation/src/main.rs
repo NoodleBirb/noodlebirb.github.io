@@ -1,26 +1,7 @@
+use simulation::vectors::Vector2D;
+
 // Constants
 const GRAVITATIONAL_CONSTANT: f64 = 1.0;
-
-#[derive(Clone, Copy)]
-struct Vector2D {
-    x: f64,
-    y: f64,
-}
-
-impl Vector2D {
-    fn new(x: f64, y: f64) -> Self {
-        Self { x, y }
-    }
-    fn magnitude(&self) -> f64 {
-        (self.x.powi(2) + self.y.powi(2)).sqrt()
-    }
-    fn scale(&self, s: f64) -> Self {
-        Self::new(self.x * s, self.y * s)
-    }
-    fn add(&self, v: &Vector2D) -> Self {
-        Self::new(self.x + v.x, self.y + v.y)
-    }
-}
 
 #[derive(Debug)]
 enum ValueErrors {
@@ -69,6 +50,11 @@ impl Planet {
         self.accelerate(dt);
         self.displace(dt);
     }
+    fn update_then_advance(&mut self, dt: f64) -> Result<(), ValueErrors> {
+        self.update_gravitational_acceleration()?;
+        self.advance(dt);
+        Ok(())
+    }
     fn get_force_scalar(&self) -> Result<f64, ValueErrors> {
         let radius = self.radius();
         if radius < 1e-10 {
@@ -88,14 +74,39 @@ impl Planet {
 
 fn main() {
     let mut foo_planet: Planet = Planet {
-        position: Vector2D::new(3.0, 4.0),
-        velocity: Vector2D::new(0.0, 0.0),
+        position: Vector2D::new(1.0, 0.0),
+        velocity: Vector2D::new(0.0, 1.0),
         acceleration: Vector2D::new(0.0, 0.0),
     };
 
-    println!("The radius of foo_planet is {}", foo_planet.radius());
-    foo_planet.advance(1.0);
-    println!("The new radius of foo_planet is {}", foo_planet.radius());
+    let timestep = 2.0 * std::f64::consts::PI / 240.0;
+    let mut max_radial_drift: f64 = 0.0;
+
+    for i in 0..240 {
+        match foo_planet.update_then_advance(timestep) {
+            Ok(_) => {
+                max_radial_drift = max_radial_drift.max((foo_planet.radius() - 1.0).abs());
+                if (i % 60) == 59 {
+                    println!(
+                        "Iteration {}: Position: ({}, {}), Velocity: ({}, {}), Acceleration: ({}, {})",
+                        i,
+                        foo_planet.position.x,
+                        foo_planet.position.y,
+                        foo_planet.velocity.x,
+                        foo_planet.velocity.y,
+                        foo_planet.acceleration.x,
+                        foo_planet.acceleration.y
+                    );
+                }
+            }
+            Err(error) => {
+                println!("Error updating planet at iteration {}", i);
+                println!("Error: {:?}", error);
+                break;
+            }
+        }
+    }
+    println!("Max radial drift: {}", max_radial_drift);
 }
 
 #[cfg(test)]
@@ -152,29 +163,7 @@ mod tests {
         rad_planet.radius();
         rad_planet.radius(); // should not throw an error
     }
-    #[test]
-    fn magnitude_test() {
-        let test_vector: Vector2D = Vector2D::new(3.0, 4.0);
 
-        assert!((test_vector.magnitude() - 5.0).abs() < 1e-10);
-    }
-    #[test]
-    fn scale_test() {
-        let test_vector: Vector2D = Vector2D::new(3.0, 4.0);
-        let scaled_vector: Vector2D = test_vector.scale(2.0);
-
-        assert!((scaled_vector.x - 6.0).abs() < 1e-10);
-        assert!((scaled_vector.y - 8.0).abs() < 1e-10);
-    }
-    #[test]
-    fn add_test() {
-        let test_vector: Vector2D = Vector2D::new(3.0, 4.0);
-        let add_vector: Vector2D = Vector2D::new(1.0, 2.0);
-        let result_vector: Vector2D = test_vector.add(&add_vector);
-
-        assert!((result_vector.x - 4.0).abs() < 1e-10);
-        assert!((result_vector.y - 6.0).abs() < 1e-10);
-    }
     #[test]
     fn displacement_test() {
         let mut dis_planet: Planet = Planet {
@@ -311,5 +300,95 @@ mod tests {
         ));
         assert!((adv_planet.acceleration.x - 5.0).abs() < 1e-10);
         assert!((adv_planet.acceleration.y - 7.0).abs() < 1e-10);
+    }
+    #[test]
+    fn update_then_advance_test() {
+        let mut adv_planet: Planet = Planet {
+            position: Vector2D::new(2.0, 0.0),
+            velocity: Vector2D::new(0.0, 1.0),
+            acceleration: Vector2D::new(0.0, 0.0),
+        };
+
+        assert!(adv_planet.update_then_advance(0.5).is_ok());
+        assert!((adv_planet.position.x - 1.9375).abs() < 1e-10);
+        assert!((adv_planet.position.y - 0.5).abs() < 1e-10);
+        assert!((adv_planet.velocity.x - -0.125).abs() < 1e-10);
+        assert!((adv_planet.velocity.y - 1.0).abs() < 1e-10);
+        assert!((adv_planet.acceleration.x - -0.25).abs() < 1e-10);
+        assert!((adv_planet.acceleration.y - 0.0).abs() < 1e-10);
+    }
+    #[test]
+    fn gravity_fail_perservation_test() {
+        let mut adv_planet: Planet = Planet {
+            position: Vector2D::new(0.0, 0.0),
+            velocity: Vector2D::new(0.0, 1.0),
+            acceleration: Vector2D::new(5.0, 7.0),
+        };
+
+        assert!(matches!(
+            adv_planet.update_then_advance(0.5),
+            Err(ValueErrors::DivideByZero)
+        ));
+        assert!((adv_planet.position.x - 0.0).abs() < 1e-10);
+        assert!((adv_planet.position.y - 0.0).abs() < 1e-10);
+        assert!((adv_planet.velocity.x - 0.0).abs() < 1e-10);
+        assert!((adv_planet.velocity.y - 1.0).abs() < 1e-10);
+        assert!((adv_planet.acceleration.x - 5.0).abs() < 1e-10);
+        assert!((adv_planet.acceleration.y - 7.0).abs() < 1e-10);
+    }
+    #[test]
+    fn circular_orbit_test() {
+        let mut adv_planet: Planet = Planet {
+            position: Vector2D::new(1.0, 0.0),
+            velocity: Vector2D::new(0.0, 1.0),
+            acceleration: Vector2D::new(0.0, 0.0),
+        };
+
+        let timestep = 2.0 * std::f64::consts::PI / 240.0;
+        let mut max_radial_drift: f64 = 0.0;
+
+        for i in 0..240 {
+            assert!(adv_planet.update_then_advance(timestep).is_ok());
+            max_radial_drift = max_radial_drift.max((adv_planet.radius() - 1.0).abs());
+            if i == 59 {
+                assert!(
+                    (adv_planet.position.x - 0.0).abs() < 0.06,
+                    "Got {} instead of 0.0",
+                    adv_planet.position.x
+                );
+                assert!(
+                    (adv_planet.position.y - 1.0).abs() < 0.06,
+                    "Got {} instead of 1.0",
+                    adv_planet.position.y
+                );
+            }
+            if i == 119 {
+                assert!(
+                    (adv_planet.position.x - -1.0).abs() < 0.06,
+                    "Got {} instead of -1.0",
+                    adv_planet.position.x
+                );
+                assert!(
+                    (adv_planet.position.y - 0.0).abs() < 0.06,
+                    "Got {} instead of 0.0",
+                    adv_planet.position.y
+                );
+            }
+            if i == 179 {
+                assert!(
+                    (adv_planet.position.x - 0.0).abs() < 0.06,
+                    "Got {} instead of 0.0",
+                    adv_planet.position.x
+                );
+                assert!(
+                    (adv_planet.position.y - -1.0).abs() < 0.06,
+                    "Got {} instead of -1.0",
+                    adv_planet.position.y
+                );
+            }
+        }
+        assert!((adv_planet.position.x - 1.0).abs() < 0.01);
+        assert!((adv_planet.position.y - 0.0).abs() < 0.01);
+        assert!(max_radial_drift < 0.02);
     }
 }
