@@ -1,0 +1,95 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+
+<BaseLayout title="Rust solar system · Orbit test" description="Step through a fixed-Sun orbit with Rust and WebAssembly.">
+  <main>
+    <div class="panel">
+      <p class="eyebrow">WebAssembly diagnostic</p>
+      <h1>Rust solar system</h1>
+      <section aria-label="Orbit controls">
+        <p id="engine" role="status">Loading Rust engine…</p>
+        <noscript>Enable JavaScript to run the simulation.</noscript>
+        <div aria-live="polite" aria-atomic="true">
+          <h2>Planet position</h2>
+          <dl>
+            <div><dt>X</dt><dd id="x">—</dd></div>
+            <div><dt>Y</dt><dd id="y">—</dd></div>
+          </dl>
+          <p id="step">Waiting for the first position</p>
+        </div>
+        <button type="button" disabled>Advance one step →</button>
+      </section>
+      <a href="/">← Back to portfolio</a>
+    </div>
+  </main>
+</BaseLayout>
+
+<script is:inline type="module">
+  const engine = document.querySelector('#engine');
+  const button = document.querySelector('main button');
+  // Matches the fixed run length in FixedCenterSimulationWasm::new.
+  const totalSteps = 240;
+  let count = 0;
+  let simulation;
+
+  function stop(message, state) {
+    button.disabled = true;
+    engine.textContent = message;
+    engine.dataset.state = state;
+    simulation?.free();
+  }
+
+  function advance() {
+    try {
+      const snapshot = simulation.step();
+      if (snapshot === undefined) {
+        stop('Orbit complete', 'ready');
+        return;
+      }
+      try {
+        document.querySelector('#x').textContent = snapshot.position_x.toFixed(6);
+        document.querySelector('#y').textContent = snapshot.position_y.toFixed(6);
+        document.querySelector('#step').textContent = `Step ${++count} of ${totalSteps}`;
+      } finally {
+        snapshot.free();
+      }
+      if (count === totalSteps) stop('Orbit complete', 'ready');
+    } catch (error) {
+      stop(`Simulation stopped at step ${count + 1}. ${error}`, 'error');
+    }
+  }
+
+  try {
+    const { default: init, FixedCenterSimulationWasm } = await import('/wasm/simulation.js');
+    await init();
+    simulation = new FixedCenterSimulationWasm();
+    engine.textContent = 'Engine connected';
+    engine.dataset.state = 'ready';
+    button.addEventListener('click', advance);
+    button.disabled = false;
+    advance();
+  } catch (error) {
+    stop(`Could not start the Rust engine. ${error}`, 'error');
+  }
+</script>
+
+<style>
+  main { display: grid; place-items: center; min-height: calc(100svh - 2rem); padding: 2rem 1rem; }
+  .panel { width: min(100%, 26rem); }
+  .eyebrow { font-size: .75rem; font-weight: 700; color: #573cb8; }
+  section { margin: 1.6rem 0 1rem; padding: clamp(1rem, 5vw, 2rem); background: #ffffffad; border: 1px solid var(--line); border-radius: var(--radius); }
+  #engine { overflow-wrap: anywhere; font-weight: 700; margin-bottom: 1.75rem; }
+  #engine::before { content: ''; display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; background: currentColor; margin-right: .5rem; }
+  #engine[data-state="ready"] { color: #11654e; }
+  #engine[data-state="error"] { color: #a02039; }
+  h2 { font-size: 1.55rem; margin-bottom: 1rem; }
+  dl > div { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); padding: .45rem 0; }
+  dt { font-weight: 700; }
+  dd { margin: 0; font: clamp(1.15rem, 5vw, 1.6rem) monospace; }
+  #step { font-variant-numeric: tabular-nums; }
+  button { width: 100%; padding: .85rem; border: 0; border-radius: .55rem; background: var(--ink); color: white; font: inherit; font-weight: 700; cursor: pointer; }
+  button:enabled:hover { background: #5239b4; }
+  button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+  button:disabled { opacity: .6; cursor: default; }
+</style>
